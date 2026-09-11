@@ -1,0 +1,8 @@
+{
+    "chat.tools.terminal.autoApprove": {
+        "/^python -m compileall -q \"C:\\\\Users\\\\Game\\\\Downloads\\\\OneDrive_1_9-4-2026\\\\src\\\\agents\\\\chatAI\"$/": {
+            "approve": true,
+            "matchCommandLine": true
+        }
+    }
+}
