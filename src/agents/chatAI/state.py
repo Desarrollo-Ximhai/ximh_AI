@@ -1,3 +1,5 @@
+from typing import NotRequired
+
 from langgraph.graph import MessagesState
 
 class State(MessagesState):
@@ -5,6 +7,9 @@ class State(MessagesState):
     tokensEntrada: int 
     tokensSalida: int 
     destination: str
+    titulo: NotRequired[str]
+    tokensTituloEntrada: NotRequired[int]
+    tokensTituloSalida: NotRequired[int]
     # nombre: str | None
     # correo: str | None
     # telefono: str | None

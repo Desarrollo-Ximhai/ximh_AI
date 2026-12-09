@@ -39,21 +39,6 @@ from functions.debug import debug
 #     if api_key != ADMIN_KEY:
 #         raise HTTPException(status_code=403, detail="No autorizado: Clave inválida")
 
-# LITELLM_PROXY_KEY = os.environ["LITELLM_PROXY_KEY"]
-# LITELLM_PROXY_URL = os.environ["LITELLM_PROXY_URL"]
-# QDRANT_URL = os.environ["QDRANT_URL"]
-# QDRANT_API_KEY = os.environ.get("QDRANT_API_KEY") 
-# GOOGLE_API_KEY= os.environ.get('KEY-FREE') 
-# CHUTES_API_KEY= os.environ.get('CHUTES_API_KEY') 
-
-
-# result = agent.invoke({
-#     "messages": [
-#         {"role": "user", "content": "Hola, ¿qué servicios ofrecen?"}
-#     ]
-# })
-
-# print(result["final_response"])
 
 app = FastAPI()
 
@@ -74,22 +59,18 @@ async def ejecutar_devai(request: Request, *, streaming: bool):
 
     #Primero, los datos del request. Todos con sus propios defaults
     form_data = await request.form()
-    memoria = form_data.get("memoria", "DevAI-Memory")
     chat_id = int(form_data.get("chat_id", 0))
-    codigo = form_data.get("codigo", "DEVAI-embeddings")
     bd = form_data.get("basedatos", form_data.get("bd", "DevAI-DB"))
     archivo = form_data.get("analisis", form_data.get("archivo", "DevAI-Analisis"))
     proyecto = form_data.get("proyecto", "default")
-    # proveedor = form_data.get("proveedor", "gemini")
     system_instruction = form_data.get("system_instruction")
     url = form_data.get("url", "https://ximhai.com")
-    conCodigo = form_data.get("conCodigo", False)
     conArchivos = form_data.get("conArchivos", False)
     
     model_name = form_data.get("model_name", "mercury-ximhai-chat") 
     historial = form_data.get("historial", "")
     max_tokens = int(form_data.get("max_tokens", 6000))
-    guardarFewShot = form_data.get("fewShot", False)
+    nuevo = str(form_data.get("nuevo", "")).strip().lower() == "true"
 
     query = form_data.get("query", "Hola! que servicios ofrecen?")
 
@@ -111,22 +92,6 @@ async def ejecutar_devai(request: Request, *, streaming: bool):
         collection=bd,
         proyecto=proyecto
     )
-    objMemoria = Qdrant(
-        client=client,
-        collection=memoria,
-        proyecto=proyecto
-    )
-    objShotsQ = Qdrant(
-        client=client,
-        collection='DevAI-FewShots',
-        proyecto=proyecto
-    )
-    
-    objQdrantCodigo = Qdrant(
-        client=client,  
-        collection=codigo,
-        proyecto=None
-    )
 
     objQdrantFile = Qdrant(
         client=client,  
@@ -137,13 +102,9 @@ async def ejecutar_devai(request: Request, *, streaming: bool):
 
     #Objetos de tools, ya con el objeto de Qdrant para el tema de la collection y url para ejecutar la consulta en php.
     objTools = sqlTools(objQdrant=objQdrant, url=url)
-    objShots = shotsTools(objQdrant=objShotsQ)
-    objCodigo = codigoTools(objQdrant=objQdrantCodigo)
     objFile = fileTools(objQdrant=objQdrantFile)
     objSystem = systemTools(url=url)
-
-    if(conCodigo == False):
-        objCodigo = None
+   
     if(conArchivos == False):
         objFile = None
 
@@ -164,14 +125,12 @@ async def ejecutar_devai(request: Request, *, streaming: bool):
         "configurable": {
             "objTools": objTools,
             "objFile": objFile,
-            "objShots": objShots,
-            "objCodigo": objCodigo,
             "objSystem": objSystem,
             "model_name": model_name,
             "system_instruction": system_instruction,
             "max_tokens": max_tokens,
-            "guardarFewShot": guardarFewShot,
-            "streaming": streaming
+            "streaming": True,
+            "nuevo": True,
         }
     }
     mensajes = historialModificado + [{"role": "user", "content": query}]
@@ -190,6 +149,21 @@ async def ejecutar_devai(request: Request, *, streaming: bool):
                 }:
                     print(f"{node_name}: {event['event']}", flush=True)
 
+                if node_name == "titulo" and event["event"] == "on_chain_end":
+                    title_result = event["data"].get("output")
+                    if not isinstance(title_result, dict):
+                        raise RuntimeError("El nodo de título no devolvió un resultado válido.")
+                    payload = json.dumps(
+                        {
+                            "type": "title",
+                            "titulo": title_result["titulo"],
+                            "tokensTituloEntrada": title_result["tokensTituloEntrada"],
+                            "tokensTituloSalida": title_result["tokensTituloSalida"],
+                        },
+                        ensure_ascii=False,
+                    )
+                    yield f"data: {payload}\n\n"
+
                 if event["event"] != "on_chat_model_stream":
                     continue
 
@@ -205,9 +179,10 @@ async def ejecutar_devai(request: Request, *, streaming: bool):
 
         return StreamingResponse(event_generator(), media_type="text/event-stream")
     
-    result = await agent.ainvoke({
-        "messages": mensajes },
-        config={"configurable": datosRequest["configurable"]})
+    result = await agent.ainvoke(
+        {"messages": mensajes},
+        config={"configurable": datosRequest["configurable"]},
+    )
     
     print('STATE FINAL')
     pprint.pprint(result)
@@ -216,6 +191,8 @@ async def ejecutar_devai(request: Request, *, streaming: bool):
     for msg in result.get("messages", []):
         msg.pretty_print()  
 
+    return result
+
 
 async def _ejecutar_request_de_prueba():
     test_data = {
@@ -223,7 +200,7 @@ async def _ejecutar_request_de_prueba():
         "model_name": "mercury-ximhai-chat",
         "historial": "[]",
         "proyecto": "XIMHAISitio",
-        "query": "Hola!  ",
+        "query": "Hola! Que servicios ofrecen? ",
         "conArchivos": True,
         "system_instruction": "Responde brevemente a este saludo de prueba.",
     }

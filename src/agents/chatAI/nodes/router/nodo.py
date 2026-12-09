@@ -13,7 +13,6 @@ from agents.chatAI.state import State
 from pprint import pprint
 
 load_dotenv()
-MAX_MESSAGES = 10
 
 
 
@@ -32,9 +31,10 @@ def router(state: State, config: RunnableConfig) -> dict:
     configurable = config.get("configurable", {})
     pprint(dict(state))
     model_name = configurable.get("model_name")
+    max_tokens = configurable.get("max_tokens", 6000)
     recent_messages = trim_messages(
         state["messages"],
-        max_tokens=MAX_MESSAGES,
+        max_tokens=max_tokens,
         strategy="last",
         token_counter=len,
         include_system=True,
