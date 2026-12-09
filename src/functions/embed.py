@@ -1,6 +1,5 @@
 import os
 from functools import lru_cache
-
 from dotenv import load_dotenv
 from langchain_openai import OpenAIEmbeddings
 from langsmith import traceable
@@ -17,6 +16,7 @@ def _get_embeddings(dimension: int, task_type: str) -> OpenAIEmbeddings:
         model="gemini-embedding",
         dimensions=dimension,
         model_kwargs={
+            "encoding_format": "float",
             "extra_body": {
                 "task_type": task_type,
                 "metadata": {
@@ -40,3 +40,7 @@ async def embed(text: str,dimension: int = 3072,task_type: str = "retrieval_docu
 
     embeddings = _get_embeddings(dimension, task_type)
     return await embeddings.aembed_query(text)
+
+
+
+

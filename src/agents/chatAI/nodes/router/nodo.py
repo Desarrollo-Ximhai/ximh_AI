@@ -4,44 +4,34 @@ from typing import Literal
 from dotenv import load_dotenv
 from langchain_core.messages import SystemMessage
 from langchain_core.messages.utils import trim_messages
+from langchain_core.runnables import RunnableConfig
 from langchain_openai import ChatOpenAI
 from pydantic import BaseModel, Field
 
 from agents.chatAI.nodes.router.prompt import SYSTEM_PROMPT
 from agents.chatAI.state import State
-
+from pprint import pprint
 
 load_dotenv()
-llm = ChatOpenAI(
-    openai_api_base="https://proxy-qrwr.onrender.com",      
-    openai_api_key=os.getenv("PROXY_KEY"),   
-    model="mercury-ximhai-chat",                               
-    #model="gemini-lite",                               
-    temperature=0,
-    model_kwargs={
-            "extra_body": {
-                "metadata": {
-                    "trace_name": "Router", 
-                    "run_name": "Router"    
-                }
-            }
-        }
-)
+MAX_MESSAGES = 10
+
+
 
 class RouteDecision(BaseModel):
     """Destination selected for the user's message."""
 
-    destination: Literal["rag", "chit_chat", "meeting_extractor"] = Field(
+    destination: Literal["rag", "chit_chat"] = Field(
         description="The next node that should handle the user's message"
     )
 
 
-MAX_MESSAGES = 10
 
 
-def router(state: State) -> str:
+def router(state: State, config: RunnableConfig) -> dict:
     """Choose whether the message needs retrieval or casual conversation."""
-
+    configurable = config.get("configurable", {})
+    pprint(dict(state))
+    model_name = configurable.get("model_name")
     recent_messages = trim_messages(
         state["messages"],
         max_tokens=MAX_MESSAGES,
@@ -49,9 +39,22 @@ def router(state: State) -> str:
         token_counter=len,
         include_system=True,
         start_on="human",
-        
     )
-    router_llm = llm.with_structured_output(RouteDecision)
+    
+    llm = ChatOpenAI(
+    openai_api_base="https://proxy-qrwr.onrender.com",      
+    openai_api_key=os.getenv("PROXY_KEY"),   
+    model=model_name,                               
+    temperature=0,
+    extra_body={
+            "metadata": {
+                "trace_name": "Router",
+                "run_name": "Router",
+            }
+    },
+)
+
+    router_llm = llm.with_structured_output(RouteDecision, include_raw=True)
     decision = router_llm.invoke(
         [
             SystemMessage(
@@ -63,5 +66,18 @@ def router(state: State) -> str:
             *recent_messages,
         ]
     )
-    return decision.destination
+   
+
+    
+    
+
+    usage = decision["raw"].usage_metadata or {}
+    new_state = {
+        "tokensEntrada": state.get("tokensEntrada", 0) + usage.get("input_tokens", 0),
+        "tokensSalida": state.get("tokensSalida", 0) + usage.get("output_tokens", 0),
+        "destination": decision["parsed"].destination,
+    }
+    # print('State after router decision:')
+    # pprint(new_state)
+    return new_state
 

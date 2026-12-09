@@ -2,7 +2,7 @@
     "dependencies": ["."],
     "graphs": 
         {
-        "chatAI": "./src/agents/chatAI/agent.py:agent"
+        "chat": "./src/agents/chatAI/agent.py:agent"
 
         },
     "env": ".env"
