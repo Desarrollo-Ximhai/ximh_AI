@@ -1,4 +1,5 @@
-from typing import NotRequired
+from operator import add
+from typing import Annotated, NotRequired
 
 from langgraph.graph import MessagesState
 
@@ -10,6 +11,7 @@ class State(MessagesState):
     titulo: NotRequired[str]
     tokensTituloEntrada: NotRequired[int]
     tokensTituloSalida: NotRequired[int]
+    costoUSD: NotRequired[Annotated[float, add]]
     # nombre: str | None
     # correo: str | None
     # telefono: str | None

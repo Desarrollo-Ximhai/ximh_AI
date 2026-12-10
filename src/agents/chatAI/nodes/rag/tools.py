@@ -7,10 +7,8 @@ import os
 from functions.accionesQdrant import Qdrant, conectarQdrant
 
 from functions.debug import debug
-from functions.embed import embed
+from functions.embed import embed_with_usage
 from langchain_core.runnables import RunnableConfig
-
-XIMHAI_KEY = os.environ.get("XIMHAI_KEY")
 
 
 # =================================================================
@@ -37,9 +35,12 @@ async def buscar_conocimiento_archivos(query: str, config: RunnableConfig) -> st
     objQdrant = objFile.ObjQdrant
     
     # 1. Embedding de la consulta
-    query_embedding768 = await embed(query, 768, task_type="retrieval_query")
-    if query_embedding768 is None:
-        return "Error al generar el embedding de la consulta."
+    embedding_result = await embed_with_usage(query, 768, task_type="retrieval_query")
+    query_embedding768 = embedding_result.vector
+    embedding_usage = config.get("configurable", {}).get("embedding_usage")
+    if not isinstance(embedding_usage, list):
+        raise ValueError("Falta embedding_usage en la configuración")
+    embedding_usage.append(embedding_result.usage)
 
     # 2. Búsqueda híbrida en Qdrant
     puntos_ganadores = await objQdrant.search_in_qdrant(

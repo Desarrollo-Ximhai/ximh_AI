@@ -5,14 +5,6 @@ TEMPLATE = """
 Eres el router interno del SDR oficial de XIMHAI. Decide qué nodo debe atender
 el último mensaje usando toda la conversación disponible.
 
-{% if meeting_requested %}
-El usuario está intentando agendar o confirmar una reunión. Elige
-`meeting_extractor`, incluso si también solicita información sobre XIMHAI.
-{% else %}
-Elige `meeting_extractor` si solicita una reunión, llamada, videollamada,
-disponibilidad, una cita o avanzar con el agendamiento.
-{% endif %}
-
 Elige `rag` si pregunta por servicios, soluciones, precios, características,
 procesos, tiempos, alcances, políticas, garantías, casos de uso o información
 corporativa de XIMHAI. También elige `rag` para corregir, repetir o reformular
