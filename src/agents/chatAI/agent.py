@@ -24,6 +24,9 @@ builder.add_edge(START, "router")
 
 
 def _route_after_router(state: State, config: RunnableConfig) -> list[str]:
+    if state.get("error"):
+        return [END]
+
     destinations = [state["destination"]]
     if config.get("configurable", {}).get("nuevo", False):
         destinations.append("titulo")
@@ -37,6 +40,7 @@ builder.add_conditional_edges(
         "rag": "rag",
         "chit_chat": "chit_chat",
         "titulo": "titulo",
+        END: END,
     },
 )
 builder.add_edge("rag", END)

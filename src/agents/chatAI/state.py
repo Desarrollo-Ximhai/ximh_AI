@@ -8,6 +8,7 @@ class State(MessagesState):
     tokensEntrada: int 
     tokensSalida: int 
     destination: str
+    error: NotRequired[str]
     titulo: NotRequired[str]
     tokensTituloEntrada: NotRequired[int]
     tokensTituloSalida: NotRequired[int]

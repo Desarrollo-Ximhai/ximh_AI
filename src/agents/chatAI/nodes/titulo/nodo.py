@@ -7,10 +7,11 @@ from langchain_openai import ChatOpenAI
 from agents.chatAI.nodes.titulo.prompt import SYSTEM_PROMPT
 from agents.chatAI.node_config import get_model_name, get_system_instruction
 from agents.chatAI.state import State
+from agents.chatAI.errors import capture_node_error
 from functions.cost_aware_chat_openai import CostAwareChatOpenAI
 
 
-async def titulo(state: State, config: RunnableConfig) -> dict[str, str | int]:
+async def _titulo(state: State, config: RunnableConfig) -> dict[str, str | int]:
     configurable = config.get("configurable", {})
     max_tokens = configurable.get("max_tokens")
     model_name = get_model_name(configurable, "titulo")
@@ -67,3 +68,10 @@ async def titulo(state: State, config: RunnableConfig) -> dict[str, str | int]:
         "tokensTituloSalida": usage["output_tokens"],
         "costoUSD": costo_titulo,
     }
+
+
+async def titulo(state: State, config: RunnableConfig) -> dict[str, str | int]:
+    try:
+        return await _titulo(state, config)
+    except Exception as error:
+        return capture_node_error("titulo", error)

@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from agents.chatAI.nodes.router.prompt import SYSTEM_PROMPT
 from agents.chatAI.state import State
+from agents.chatAI.errors import capture_node_error
 from agents.chatAI.node_config import get_model_name, get_system_instruction
 from pprint import pprint
 
@@ -25,7 +26,7 @@ class RouteDecision(BaseModel):
         description="The next node that should handle the user's message"
     )
 
-def router(state: State, config: RunnableConfig) -> dict:
+def _router(state: State, config: RunnableConfig) -> dict:
     """Choose whether the message needs retrieval or casual conversation."""
     configurable = config.get("configurable", {})
     model_name = get_model_name(configurable, "router")
@@ -92,4 +93,11 @@ def router(state: State, config: RunnableConfig) -> dict:
     # print('State after router decision:')
     # pprint(new_state)
     return new_state
+
+
+def router(state: State, config: RunnableConfig) -> dict:
+    try:
+        return _router(state, config)
+    except Exception as error:
+        return capture_node_error("router", error)
 

@@ -30,6 +30,7 @@ logger = logging.getLogger(__name__)
 
 QDRANT_URL = os.getenv("QDRANT_URL")
 QDRANT_API_KEY = os.getenv("QDRANT_API_KEY")
+ADMIN_KEY = os.environ.get("ADMIN_API_KEY")
 
 
 from functions.accionesQdrant import Qdrant, conectarQdrant
@@ -38,10 +39,25 @@ from agents.chatAI.agent import agent
 from functions.historial import optimizar_y_aplanar_historial
 from functions.debug import debug
 
-# ADMIN_KEY = os.environ.get("ADMIN_API_KEY")
-# def verificar_clave(api_key: str = Header(...)):
-#     if api_key != ADMIN_KEY:
-#         raise HTTPException(status_code=403, detail="No autorizado: Clave inválida")
+
+def _error_message(error: Exception) -> str:
+    detail = getattr(error, "detail", None)
+    if detail is not None:
+        return str(detail)
+    return str(error) or type(error).__name__
+
+
+def _error_sse(error_message: str) -> str:
+    payload = json.dumps(
+        {"type": "error", "content": error_message},
+        ensure_ascii=False,
+    )
+    return f"data: {payload}\n\n"
+
+
+def verificar_clave(api_key: str = Header(...)):
+    if api_key != ADMIN_KEY:
+        raise HTTPException(status_code=403, detail="No autorizado: Clave inválida")
 
 
 app = FastAPI()
@@ -97,8 +113,6 @@ async def _events_with_ping(
         try:
             async for event in event_stream:
                 await events.put(("event", event))
-        except asyncio.CancelledError:
-            raise
         except Exception as error:
             logger.exception("Error consumiendo el stream de LangGraph.")
             await events.put(("error", error))
@@ -138,7 +152,18 @@ async def health():
     }
 
 
-async def ejecutar_devai(request: Request, *, streaming: bool):
+@traceable
+@app.post("/devaiAgent", dependencies=[Depends(verificar_clave)])
+async def devai_endpoint(request: Request):
+    return await ejecutar_devai(request, streaming=True)
+
+
+@app.post("/devaiAgent/sin-stream", dependencies=[Depends(verificar_clave)])
+async def devai_sin_stream(request: Request):
+    return await ejecutar_devai(request, streaming=False)
+
+
+async def _ejecutar_devai(request: Request, *, streaming: bool):
     if not QDRANT_URL:
         raise RuntimeError("QDRANT_URL debe estar configurada en el entorno.")
 
@@ -164,7 +189,6 @@ async def ejecutar_devai(request: Request, *, streaming: bool):
     )
     historial = form_data.get("historial", "")
     max_tokens = int(form_data.get("max_tokens", 6000))
-    nuevo = str(form_data.get("nuevo", "")).strip().lower() == "true"
 
     query = form_data.get("query", "Hola! que servicios ofrecen?")
 
@@ -207,7 +231,7 @@ async def ejecutar_devai(request: Request, *, streaming: bool):
     }
     mensajes = historialModificado + [{"role": "user", "content": query}]
     if streaming:
-        async def event_generator():
+        async def generate_agent_events():
             tokensEntrada = 0
             tokensSalida = 0
             tokensTituloEntrada = 0
@@ -229,24 +253,20 @@ async def ejecutar_devai(request: Request, *, streaming: bool):
                     yield f"data: {ping_payload}\n\n"
                     continue
                 if event_type == "error":
-                    error_payload = json.dumps(
-                        {
-                            "type": "error",
-                            "content": (
-                                "No se pudo completar la solicitud. "
-                                "Intenta de nuevo."
-                            ),
-                        },
-                        ensure_ascii=False,
-                    )
-                    yield f"data: {error_payload}\n\n"
+                    yield _error_sse(_error_message(event))
                     yield "data: [DONE]\n\n"
                     return
 
                 node_name = event.get("metadata", {}).get("langgraph_node")
-
+                output = None
                 if event["event"] == "on_chain_end":
                     output = event.get("data", {}).get("output")
+                    if isinstance(output, dict) and output.get("error"):
+                        yield _error_sse(str(output["error"]))
+                        yield "data: [DONE]\n\n"
+                        return
+
+                if event["event"] == "on_chain_end":
                     if isinstance(output, dict):
                         tokensEntrada = output.get("tokensEntrada", tokensEntrada)
                         tokensSalida = output.get("tokensSalida", tokensSalida)
@@ -268,8 +288,20 @@ async def ejecutar_devai(request: Request, *, streaming: bool):
 
                 if node_name == "titulo" and event["event"] == "on_chain_end":
                     title_result = event["data"].get("output")
-                    if not isinstance(title_result, dict):
-                        raise RuntimeError("El nodo de título no devolvió un resultado válido.")
+                    title_fields = (
+                        "titulo",
+                        "tokensTituloEntrada",
+                        "tokensTituloSalida",
+                    )
+                    if not isinstance(title_result, dict) or any(
+                        field not in title_result for field in title_fields
+                    ):
+                        error_message = (
+                            "El nodo de título no devolvió un resultado válido."
+                        )
+                        yield _error_sse(error_message)
+                        yield "data: [DONE]\n\n"
+                        return
                     payload = json.dumps(
                         {
                             "type": "title",
@@ -305,6 +337,15 @@ async def ejecutar_devai(request: Request, *, streaming: bool):
             yield f"data: {json.dumps(respuesta_final_metadata, ensure_ascii=False)}\n\n"
             yield "data: [DONE]\n\n"
 
+        async def event_generator():
+            try:
+                async for chunk in generate_agent_events():
+                    yield chunk
+            except Exception as error:
+                logger.exception("Error generando la respuesta en streaming.")
+                yield _error_sse(_error_message(error))
+                yield "data: [DONE]\n\n"
+
         return StreamingResponse(
             event_generator(),
             media_type="text/event-stream",
@@ -327,6 +368,29 @@ async def ejecutar_devai(request: Request, *, streaming: bool):
         msg.pretty_print()  
 
     return result
+
+
+async def ejecutar_devai(request: Request, *, streaming: bool):
+    try:
+        return await _ejecutar_devai(request, streaming=streaming)
+    except Exception as error:
+        logger.exception("Error preparando la solicitud de DevAI.")
+        error_message = _error_message(error)
+        if not streaming:
+            return {"error": error_message}
+
+        async def error_generator():
+            yield _error_sse(error_message)
+            yield "data: [DONE]\n\n"
+
+        return StreamingResponse(
+            error_generator(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no",
+            },
+        )
 
 
 async def _ejecutar_request_de_prueba():
