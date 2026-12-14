@@ -10,7 +10,11 @@ from pydantic import BaseModel, Field
 from agents.chatAI.nodes.router.prompt import SYSTEM_PROMPT
 from agents.chatAI.state import State
 from agents.chatAI.errors import capture_node_error
-from agents.chatAI.node_config import get_model_name, get_system_instruction
+from agents.chatAI.node_config import (
+    get_model_name,
+    get_system_instruction,
+    get_token_budget,
+)
 from pprint import pprint
 
 from functions.cost_aware_chat_openai import CostAwareChatOpenAI
@@ -30,7 +34,7 @@ def _router(state: State, config: RunnableConfig) -> dict:
     """Choose whether the message needs retrieval or casual conversation."""
     configurable = config.get("configurable", {})
     model_name = get_model_name(configurable, "router")
-    max_tokens = configurable.get("max_tokens", 6000)
+    max_tokens, token_counter = get_token_budget(configurable, "router", 6000)
     system_instruction = get_system_instruction(
         configurable,
         "router",
@@ -40,7 +44,7 @@ def _router(state: State, config: RunnableConfig) -> dict:
         state["messages"],
         max_tokens=max_tokens,
         strategy="last",
-        token_counter=len,
+        token_counter=token_counter,
         include_system=True,
         start_on="human",
     )

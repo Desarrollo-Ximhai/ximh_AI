@@ -6,7 +6,11 @@ from langchain_core.runnables import RunnableConfig
 from agents.chatAI.nodes.rag.tools import buscar_conocimiento_archivos
 from agents.chatAI.state import State
 from agents.chatAI.nodes.rag.prompt import SYSTEM_PROMPT
-from agents.chatAI.node_config import get_model_name, get_system_instruction
+from agents.chatAI.node_config import (
+    get_model_name,
+    get_system_instruction,
+    get_token_budget,
+)
 from agents.chatAI.errors import capture_node_error
 from functions.cost_aware_chat_openai import CostAwareChatOpenAI
 from functions.embed import EmbeddingUsage
@@ -17,7 +21,7 @@ async def _rag(state: State, config: RunnableConfig):
     """Run the retrieval agent and expose its answer to the synthesizer."""
     configurable = config.get("configurable", {})
     model_name = get_model_name(configurable, "rag")
-    max_tokens = configurable.get("max_tokens")
+    max_tokens, token_counter = get_token_budget(configurable, "rag", 6000)
     retry_feedback = state.get("rag_feedback", "")
     default_system_prompt = SYSTEM_PROMPT.invoke(
         {"retry_feedback": retry_feedback}
@@ -38,7 +42,7 @@ async def _rag(state: State, config: RunnableConfig):
             messages,
             max_tokens=max_tokens,
             strategy="last",
-            token_counter=len,
+            token_counter=token_counter,
             include_system=True,
             start_on="human",
         )

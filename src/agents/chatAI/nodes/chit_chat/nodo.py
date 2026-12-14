@@ -7,7 +7,11 @@ from langchain_core.runnables import RunnableConfig
 from agents.chatAI.nodes.chit_chat.prompt import SYSTEM_PROMPT
 from agents.chatAI.state import State
 from agents.chatAI.errors import capture_node_error
-from agents.chatAI.node_config import get_model_name, get_system_instruction
+from agents.chatAI.node_config import (
+    get_model_name,
+    get_system_instruction,
+    get_token_budget,
+)
 from functions.cost_aware_chat_openai import CostAwareChatOpenAI
 
 load_dotenv()
@@ -18,7 +22,7 @@ load_dotenv()
 def _chit_chat(state: State, config: RunnableConfig):
     configurable = config.get("configurable", {})
     model_name = get_model_name(configurable, "chit_chat")
-    max_tokens = configurable.get("max_tokens")
+    max_tokens, token_counter = get_token_budget(configurable, "chit_chat", 1024)
     system_instruction = get_system_instruction(
         configurable,
         "chit_chat",
@@ -30,7 +34,7 @@ def _chit_chat(state: State, config: RunnableConfig):
         state["messages"],
         max_tokens=max_tokens,
         strategy="last",
-        token_counter=len,
+        token_counter=token_counter,
         include_system=True,
         start_on="human",
         end_on="human",

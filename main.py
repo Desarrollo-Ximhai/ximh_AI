@@ -61,6 +61,8 @@ def verificar_clave(api_key: str = Header(...)):
 
 app = FastAPI()
 
+_AGENT_NODE_NAMES = ("router", "rag", "chit_chat", "titulo")
+
 
 def _parse_node_string_map(raw_value: Any, field_name: str) -> dict[str, str]:
     if raw_value is None or raw_value == "":
@@ -89,6 +91,77 @@ def _parse_node_string_map(raw_value: Any, field_name: str) -> dict[str, str]:
             detail=f"'{field_name}' debe mapear nombres de nodo a valores de texto.",
         )
     return node_values
+
+
+def _parse_node_token_config(raw_value: Any) -> dict[str, Any]:
+    if raw_value is None or raw_value == "":
+        return {}
+    if isinstance(raw_value, str):
+        try:
+            token_config = json.loads(raw_value)
+        except json.JSONDecodeError as error:
+            raise HTTPException(
+                status_code=422,
+                detail="'max_tokens' debe contener JSON válido.",
+            ) from error
+    else:
+        token_config = raw_value
+
+    if isinstance(token_config, int) and not isinstance(token_config, bool):
+        if token_config <= 0:
+            raise HTTPException(
+                status_code=422,
+                detail="'max_tokens' debe ser un entero positivo.",
+            )
+        return {
+            node_name: {"tipo": "len", "cantidad": token_config}
+            for node_name in _AGENT_NODE_NAMES
+        }
+
+    if not isinstance(token_config, dict):
+        raise HTTPException(
+            status_code=422,
+            detail="'max_tokens' debe ser un mapa de configuración por nodo.",
+        )
+
+    unknown_nodes = [
+        node_name
+        for node_name in token_config
+        if not isinstance(node_name, str) or node_name not in _AGENT_NODE_NAMES
+    ]
+    if unknown_nodes:
+        raise HTTPException(
+            status_code=422,
+            detail=f"'max_tokens' contiene nodos desconocidos: {unknown_nodes}.",
+        )
+
+    for node_name, node_config in token_config.items():
+        if not isinstance(node_config, dict):
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"La configuración de max_tokens para {node_name!r} "
+                    "debe ser un objeto."
+                ),
+            )
+        token_type = node_config.get("tipo")
+        amount = node_config.get("cantidad")
+        if (
+            not isinstance(token_type, str)
+            or token_type not in {"len", "approximate"}
+            or isinstance(amount, bool)
+            or not isinstance(amount, int)
+            or amount <= 0
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"La configuración de max_tokens para {node_name!r} "
+                    "requiere tipo 'len' o 'approximate' y una cantidad "
+                    "entera positiva."
+                ),
+            )
+    return token_config
 
 
 def _is_response_stream_event(event: dict[str, Any]) -> bool:
@@ -226,7 +299,7 @@ async def _ejecutar_devai(request: Request, *, streaming: bool):
         "system_instructions",
     )
     historial = form_data.get("historial", "")
-    max_tokens = int(form_data.get("max_tokens", 6000))
+    max_tokens = _parse_node_token_config(form_data.get("max_tokens"))
 
     query = form_data.get("query", "Hola! que servicios ofrecen?")
 
@@ -241,7 +314,7 @@ async def _ejecutar_devai(request: Request, *, streaming: bool):
 
     
     #El historial lo aplanamos al numero de tokens que traemos por defecto
-    historialModificado = optimizar_y_aplanar_historial(historial, max_tokens)
+    historialModificado = optimizar_y_aplanar_historial(historial)
     objQdrantFile = Qdrant(
         client=client,  
         collection=archivo,

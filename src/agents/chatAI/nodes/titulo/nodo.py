@@ -5,7 +5,11 @@ from langchain_core.runnables import RunnableConfig
 from langchain_openai import ChatOpenAI
 
 from agents.chatAI.nodes.titulo.prompt import SYSTEM_PROMPT
-from agents.chatAI.node_config import get_model_name, get_system_instruction
+from agents.chatAI.node_config import (
+    get_model_name,
+    get_system_instruction,
+    get_token_budget,
+)
 from agents.chatAI.state import State
 from agents.chatAI.errors import capture_node_error
 from functions.cost_aware_chat_openai import CostAwareChatOpenAI
@@ -13,7 +17,7 @@ from functions.cost_aware_chat_openai import CostAwareChatOpenAI
 
 async def _titulo(state: State, config: RunnableConfig) -> dict[str, str | int]:
     configurable = config.get("configurable", {})
-    max_tokens = configurable.get("max_tokens")
+    max_tokens, token_counter = get_token_budget(configurable, "titulo", 6000)
     model_name = get_model_name(configurable, "titulo")
     system_instruction = get_system_instruction(
         configurable,
@@ -24,7 +28,7 @@ async def _titulo(state: State, config: RunnableConfig) -> dict[str, str | int]:
             state["messages"],
             max_tokens=max_tokens,
             strategy="last",
-            token_counter=len,
+            token_counter=token_counter,
             include_system=True,
             start_on="human",
             end_on="human",

@@ -1,5 +1,5 @@
-from collections.abc import Mapping
-from typing import Any
+from collections.abc import Callable, Mapping
+from typing import Any, Literal
 
 
 def get_model_name(configurable: Mapping[str, Any], node_name: str) -> str:
@@ -41,3 +41,38 @@ def get_system_instruction(
             f"La instrucción configurada para el nodo {node_name!r} no es válida."
         )
     return instruction
+
+def get_token_budget(
+    configurable: Mapping[str, Any],
+    node_name: str,
+    default_max_tokens: int,
+) -> tuple[int, Callable[..., int] | Literal["approximate"]]:
+    max_tokens_config = configurable.get("max_tokens")
+    if max_tokens_config is None:
+        return default_max_tokens, len
+    if not isinstance(max_tokens_config, Mapping):
+        raise TypeError("max_tokens debe ser un diccionario por nodo.")
+
+    node_config = max_tokens_config.get(node_name)
+    if node_config is None:
+        return default_max_tokens, len
+    if not isinstance(node_config, Mapping):
+        raise ValueError(
+            f"La configuración de max_tokens para {node_name!r} debe ser un objeto."
+        )
+
+    token_type = node_config.get("tipo")
+    amount = node_config.get("cantidad")
+    if (
+        not isinstance(token_type, str)
+        or token_type not in {"len", "approximate"}
+        or isinstance(amount, bool)
+        or not isinstance(amount, int)
+        or amount <= 0
+    ):
+        raise ValueError(
+            f"La configuración de max_tokens para {node_name!r} no es válida."
+        )
+
+    token_counter = len if token_type == "len" else "approximate"
+    return amount, token_counter
