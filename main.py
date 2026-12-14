@@ -4,7 +4,6 @@ import json
 import logging
 import os
 from pathlib import Path
-import pprint
 import sys
 import time
 from collections.abc import AsyncIterator
@@ -101,6 +100,45 @@ def _is_response_stream_event(event: dict[str, Any]) -> bool:
         and checkpoint_namespace.startswith("rag:")
     )
     return node_name in {"rag", "chit_chat"} or is_nested_rag_node
+
+
+def _get_agent_response(result: dict[str, Any]) -> str:
+    if result.get("error"):
+        raise RuntimeError(str(result["error"]))
+
+    for message in reversed(result.get("messages", [])):
+        if getattr(message, "type", None) != "ai":
+            continue
+
+        content = getattr(message, "content", None)
+        if isinstance(content, str):
+            return content
+        if isinstance(content, list):
+            text_parts = [
+                block["text"]
+                for block in content
+                if isinstance(block, dict)
+                and block.get("type") == "text"
+                and isinstance(block.get("text"), str)
+            ]
+            if text_parts:
+                return "".join(text_parts)
+
+    raise RuntimeError("El agente no devolvió una respuesta válida.")
+
+
+def _agent_response_payload(result: dict[str, Any]) -> dict[str, Any]:
+    tokens_titulo_entrada = result.get("tokensTituloEntrada", 0)
+    tokens_titulo_salida = result.get("tokensTituloSalida", 0)
+    return {
+        "respuesta": _get_agent_response(result),
+        "titulo": result.get("titulo"),
+        "tokens_entrada": result.get("tokensEntrada", 0) + tokens_titulo_entrada,
+        "tokens_salida": result.get("tokensSalida", 0) + tokens_titulo_salida,
+        "tokens_titulo_entrada": tokens_titulo_entrada,
+        "tokens_titulo_salida": tokens_titulo_salida,
+        "costo_usd": result.get("costoUSD", 0.0),
+    }
 
 
 async def _events_with_ping(
@@ -237,6 +275,7 @@ async def _ejecutar_devai(request: Request, *, streaming: bool):
             tokensTituloEntrada = 0
             tokensTituloSalida = 0
             costoUSD = 0.0
+            titulo = None
 
             async for event_type, event in _events_with_ping(
                 agent.astream_events(
@@ -302,10 +341,11 @@ async def _ejecutar_devai(request: Request, *, streaming: bool):
                         yield _error_sse(error_message)
                         yield "data: [DONE]\n\n"
                         return
+                    titulo = title_result["titulo"]
                     payload = json.dumps(
                         {
                             "type": "title",
-                            "titulo": title_result["titulo"],
+                            "titulo": titulo,
                             "tokensTituloEntrada": title_result["tokensTituloEntrada"],
                             "tokensTituloSalida": title_result["tokensTituloSalida"],
                         },
@@ -329,8 +369,11 @@ async def _ejecutar_devai(request: Request, *, streaming: bool):
 
             respuesta_final_metadata = {
                 "type": "final_metadata",
+                "titulo": titulo,
                 "tokens_entrada": tokensEntrada + tokensTituloEntrada,
                 "tokens_salida": tokensSalida + tokensTituloSalida,
+                "tokens_titulo_entrada": tokensTituloEntrada,
+                "tokens_titulo_salida": tokensTituloSalida,
                 "costo_usd": costoUSD,
             }
 
@@ -359,15 +402,7 @@ async def _ejecutar_devai(request: Request, *, streaming: bool):
         {"messages": mensajes},
         config={"configurable": datosRequest["configurable"]},
     )
-    
-    print('STATE FINAL')
-    pprint.pprint(result)
-    print('STATE FINAL Mensajes')
-
-    for msg in result.get("messages", []):
-        msg.pretty_print()  
-
-    return result
+    return _agent_response_payload(result)
 
 
 async def ejecutar_devai(request: Request, *, streaming: bool):
