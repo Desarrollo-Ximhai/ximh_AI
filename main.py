@@ -285,11 +285,8 @@ async def _ejecutar_devai(request: Request, *, streaming: bool):
     #Primero, los datos del request. Todos con sus propios defaults
     form_data = await request.form()
     chat_id = int(form_data.get("chat_id", 0))
-    bd = form_data.get("basedatos", form_data.get("bd", "DevAI-DB"))
     archivo = form_data.get("analisis", form_data.get("archivo", "DevAI-Analisis"))
     proyecto = form_data.get("proyecto", "default")
-    #url = form_data.get("url", "https://ximhai.com")
-    #conArchivos = form_data.get("conArchivos", False)
     model_names = _parse_node_string_map(
         form_data.get("model_names"),
         "model_names",
@@ -300,19 +297,10 @@ async def _ejecutar_devai(request: Request, *, streaming: bool):
     )
     historial = form_data.get("historial", "")
     max_tokens = _parse_node_token_config(form_data.get("max_tokens"))
+    nuevo = form_data.get("nuevo", "false").lower() == "true"
 
     query = form_data.get("query", "Hola! que servicios ofrecen?")
 
-    archivos_procesados = []
-    for key, value in form_data.items():
-        if key.startswith("files[") and hasattr(value, "filename"):
-            contenido_bytes = await value.read()
-            archivos_procesados.append({
-                "mime_type": value.content_type,   
-                "data": contenido_bytes          
-            })
-
-    
     #El historial lo aplanamos al numero de tokens que traemos por defecto
     historialModificado = optimizar_y_aplanar_historial(historial)
     objQdrantFile = Qdrant(
@@ -321,11 +309,8 @@ async def _ejecutar_devai(request: Request, *, streaming: bool):
         proyecto=proyecto
     )
 
-
     #Objetos de tools, ya con el objeto de Qdrant para el tema de la collection y url para ejecutar la consulta en php.
-    #objTools = sqlTools(objQdrant=objQdrant, url=url)
     objFile = fileTools(objQdrant=objQdrantFile)   
-
     queryAux = query
     query = f"<mainQuery>{queryAux}</mainQuery>"
     
@@ -337,7 +322,7 @@ async def _ejecutar_devai(request: Request, *, streaming: bool):
             "system_instructions": system_instructions,
             "max_tokens": max_tokens,
             "streaming": streaming,
-            "nuevo": True,
+            "nuevo": nuevo,
         }
     }
     mensajes = historialModificado + [{"role": "user", "content": query}]
@@ -391,12 +376,12 @@ async def _ejecutar_devai(request: Request, *, streaming: bool):
                         if node_name is None:
                             costoUSD = output.get("costoUSD", costoUSD)
                         
-                if node_name and event["event"] in {
-                    "on_chain_start",
-                    "on_chain_end",
-                    "on_chain_error",
-                }:
-                    print(f"{node_name}: {event['event']}", flush=True)
+                # if node_name and event["event"] in {
+                #     "on_chain_start",
+                #     "on_chain_end",
+                #     "on_chain_error",
+                # }:
+                #     print(f"{node_name}: {event['event']}", flush=True)
 
                 if node_name == "titulo" and event["event"] == "on_chain_end":
                     title_result = event["data"].get("output")
