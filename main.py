@@ -11,6 +11,8 @@ from typing import Any, Optional
 from urllib.parse import urlencode
 import uuid
 
+from agents.chatAI.state import LeadUpdate
+
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
 from dotenv import load_dotenv
@@ -33,7 +35,8 @@ ADMIN_KEY = os.environ.get("ADMIN_API_KEY")
 
 
 from functions.accionesQdrant import Qdrant, conectarQdrant
-from functions.tools import sqlTools, codigoTools, systemTools, shotsTools, fileTools
+from functions.accionesPHP import systemTools
+#from functions.tools import sqlTools, codigoTools, shotsTools, fileTools
 from agents.chatAI.agent import agent
 from functions.historial import optimizar_y_aplanar_historial
 from functions.debug import debug
@@ -61,7 +64,7 @@ def verificar_clave(api_key: str = Header(...)):
 
 app = FastAPI()
 
-_AGENT_NODE_NAMES = ("router", "rag", "chit_chat", "titulo", "citas")
+_AGENT_NODE_NAMES = ("router", "rag", "chit_chat", "titulo", "lead")
 
 
 def _parse_node_string_map(raw_value: Any, field_name: str) -> dict[str, str]:
@@ -298,34 +301,40 @@ async def _ejecutar_devai(request: Request, *, streaming: bool):
     historial = form_data.get("historial", "")
     max_tokens = _parse_node_token_config(form_data.get("max_tokens"))
     nuevo = form_data.get("nuevo", "false").lower() == "true"
-
+    lead = LeadUpdate(**form_data.get("lead", {}))
     query = form_data.get("query", "Hola! que servicios ofrecen?")
-
+    url = form_data.get("url", "https://ximhai.com/funciones-devAI.php")
     #El historial lo aplanamos al numero de tokens que traemos por defecto
     historialModificado = optimizar_y_aplanar_historial(historial)
+
     objQdrantFile = Qdrant(
         client=client,  
         collection=archivo,
         proyecto=proyecto
     )
+    objPHP = systemTools(
+            url=url
+        )
 
     #Objetos de tools, ya con el objeto de Qdrant para el tema de la collection y url para ejecutar la consulta en php.
-    objFile = fileTools(objQdrant=objQdrantFile)   
     queryAux = query
     query = f"<mainQuery>{queryAux}</mainQuery>"
     
     datosRequest = {
         "configurable": {
             "chat_id": chat_id,
-            "objFile": objFile,
+            "objQdrant": objQdrantFile,
+            "objPHP": objPHP,
             "model_names": model_names,
             "system_instructions": system_instructions,
             "max_tokens": max_tokens,
             "streaming": streaming,
             "nuevo": nuevo,
+            "lead": lead,
         }
     }
     mensajes = historialModificado + [{"role": "user", "content": query}]
+    agent_input = {"messages": mensajes, "lead": lead}
     if streaming:
         async def generate_agent_events():
             tokensEntrada = 0
@@ -337,7 +346,7 @@ async def _ejecutar_devai(request: Request, *, streaming: bool):
 
             async for event_type, event in _events_with_ping(
                 agent.astream_events(
-                    {"messages": mensajes},
+                    agent_input,
                     config={"configurable": datosRequest["configurable"]},
                     version="v2",
                 )
@@ -375,13 +384,6 @@ async def _ejecutar_devai(request: Request, *, streaming: bool):
                         )
                         if node_name is None:
                             costoUSD = output.get("costoUSD", costoUSD)
-                        
-                # if node_name and event["event"] in {
-                #     "on_chain_start",
-                #     "on_chain_end",
-                #     "on_chain_error",
-                # }:
-                #     print(f"{node_name}: {event['event']}", flush=True)
 
                 if node_name == "titulo" and event["event"] == "on_chain_end":
                     title_result = event["data"].get("output")
@@ -457,7 +459,7 @@ async def _ejecutar_devai(request: Request, *, streaming: bool):
         )
     
     result = await agent.ainvoke(
-        {"messages": mensajes},
+        agent_input,
         config={"configurable": datosRequest["configurable"]},
     )
     return _agent_response_payload(result)

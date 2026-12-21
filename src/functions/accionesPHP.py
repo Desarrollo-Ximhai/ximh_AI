@@ -14,59 +14,6 @@ class systemTools:
         """
         self.url = url
 
-    @traceable(run_type="tool", name="Buscar_Herramientas_Personalizadas_PHP")
-    @traceable(run_type="chain", name="Buscar_Herramientas_Personalizadas_PHP")
-    async def buscar_herramientas_personalizadas_php(self) -> str:
-        """
-        Busca en el servidor backend qué funciones o herramientas personalizadas de negocio están disponibles 
-        para ser ejecutadas, devolviendo sus nombres, descripciones y los parámetros exactos que requieren.
-        
-        OBLIGATORIO: Siempre debes usar esta herramienta antes de intentar ejecutar una acción 
-        en el sistema si no conoces el nombre exacto de la función y su esquema de parámetros.
-        
-        Args:
-            None
-        Returns:
-            JSON con el catálogo de funciones disponibles y el esquema (contrato) de sus parámetros.
-        """
-        
-        resultados = """
-        $funciones = 
-        [
-            'actualizar_lead' => 
-            [ 
-                'args' => 
-                [ 
-                    'nombre' => [ 'type' => 'string', 'opcional' => false, 'desc' => 'Nombre del lead (Si no lo tienes en la conversación, envia null)'], 
-                    'correo' => [ 'type' => 'string', 'opcional' => false, 'desc' => 'Coreo del lead (Si no lo tienes en la conversación, envia null)'], 
-                    'telefono' => [ 'type' => 'string', 'opcional' => false, 'desc' => 'Teléfono del lead (Si no lo tienes en la conversación, envia null)'], 
-                    'interes' => [ 'type' => 'INT', 'opcional' => false, 'desc' => 'Entero del porcentaje de interes del lead'], 
-                    'comentarios' => [ 'type' => 'string', 'opcional' => false, 'desc' => 'Tus Comentarios propios sobre el lead'],
-                ], 
-            ],
-            'obtener_espacios_disponibles_citas' => 
-            [ 
-                'args' => 
-                [ 
-                    'fecha_YYYY_MM_DD' => [ 'type' => 'date', 'opcional' => false, 'desc' => 'Fecha del dia en formato YYYY-MM-DD'], 
-                    
-                ], 
-            ],
-            'apartar_cita' => 
-            [
-                'args' =>
-                [
-                    'fecha' => 	[ 'type' => 'date', 'opcional' => false, 'desc' => 'Fecha del dia en formato YYYY-MM-DD'], 
-                    'hora_inicio' => [ 'type' => 'string', 'opcional' => false, 'desc' => 'Hora de inicio en formato hh:ss'], 
-                    'hora_fin' => [ 'type' => 'string', 'opcional' => false, 'desc' => 'Hora fin en formato hh:ss (1 hora exacta despues de la de inicio)'], 
-                    'nombre_cliente' => [ 'type' => 'string', 'opcional' => false, 'desc' => 'Nombre del cliente de la conversación'], 
-                    'correo_cliente' => [ 'type' => 'date', 'opcional' => false, 'desc' => 'Correo del cliente de la cnversación'], 
-                ]
-            ]
-        ];"""
-                
-        return resultados
-
 
     @traceable(run_type="tool", name="Ejecutar_Herramienta_Personalizada_PHP")
     async def ejecutar_herramienta_personalizada_php(self, nombre_funcion: str, argumentos: dict) -> str:
