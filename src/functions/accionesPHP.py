@@ -16,7 +16,12 @@ class systemTools:
 
 
     @traceable(run_type="tool", name="Ejecutar_Herramienta_Personalizada_PHP")
-    async def ejecutar_herramienta_personalizada_php(self, nombre_funcion: str, argumentos: dict) -> str:
+    async def ejecutar_herramienta_personalizada_php(
+        self,
+        nombre_funcion: str,
+        argumentos: dict,
+        datos_extra: dict | None = None,
+    ) -> str:
         """
         Ejecuta una función específica en el backend de PHP. 
         
@@ -42,6 +47,8 @@ class systemTools:
             "funcion": nombre_funcion,
             "argumentos": argumentos
         }
+        if datos_extra is not None:
+            payload["datosExtra"] = json.dumps(datos_extra, ensure_ascii=False)
         
         try:
             async with httpx.AsyncClient() as client:

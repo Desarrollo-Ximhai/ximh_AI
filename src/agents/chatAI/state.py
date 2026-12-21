@@ -9,7 +9,6 @@ class LeadUpdate(BaseModel):
     telefono: str | None = None
     interes: int | None = None
     comentarios: str | None = None
-    session_id: str | None = None
 
 class State(MessagesState):
     final_response: str
@@ -22,6 +21,7 @@ class State(MessagesState):
     tokensTituloSalida: NotRequired[int]
     costoUSD: NotRequired[Annotated[float, add]]
     lead: NotRequired[LeadUpdate]
+    session_id: NotRequired[str]
     # rag: list[str]
     # meeting: list[str]
     # rag_feedback: str
