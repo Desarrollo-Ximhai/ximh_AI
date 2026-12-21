@@ -110,8 +110,7 @@ async def _lead(state: State, config: RunnableConfig) -> dict[str, object]:
 
     tool_result = await php_tools.ejecutar_herramienta_personalizada_php(
         "actualizar_lead",
-        {"lead": lead_state.dict()},
-        datos_extra={"sessionId": session_id},
+        {**lead_state.dict(), "sessionId": session_id},
     )
 
     if tool_result.startswith("ERROR_"):

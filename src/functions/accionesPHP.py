@@ -47,6 +47,7 @@ class systemTools:
             "funcion": nombre_funcion,
             "argumentos": argumentos
         }
+        print('enviando payload a PHP:', payload)
         if datos_extra is not None:
             payload["datosExtra"] = json.dumps(datos_extra, ensure_ascii=False)
         
