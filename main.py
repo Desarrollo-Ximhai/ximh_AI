@@ -61,7 +61,7 @@ def verificar_clave(api_key: str = Header(...)):
 
 app = FastAPI()
 
-_AGENT_NODE_NAMES = ("router", "rag", "chit_chat", "titulo")
+_AGENT_NODE_NAMES = ("router", "rag", "chit_chat", "titulo", "citas")
 
 
 def _parse_node_string_map(raw_value: Any, field_name: str) -> dict[str, str]:
