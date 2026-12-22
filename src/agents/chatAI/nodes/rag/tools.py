@@ -28,11 +28,10 @@ async def buscar_conocimiento_archivos(query: str, config: RunnableConfig) -> st
 
     
     debug(f"🔍 Buscando en documentos con tool: '{query}'")
-    objFile = config.get("configurable", {}).get("objFile")
+    objQdrant = config.get("configurable", {}).get("objQdrant")
     
-    if objFile is None:
-        raise ValueError("Falta objFile en la configuración")
-    objQdrant = objFile.ObjQdrant
+    if objQdrant is None:
+        raise ValueError("Falta objQdrant en la configuración")
     
     # 1. Embedding de la consulta
     embedding_result = await embed_with_usage(query, 768, task_type="retrieval_query")

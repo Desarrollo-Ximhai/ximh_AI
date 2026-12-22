@@ -2,6 +2,13 @@ from operator import add
 from typing import Annotated, NotRequired
 
 from langgraph.graph import MessagesState
+from pydantic.v1 import BaseModel
+class LeadUpdate(BaseModel):
+    nombre: str | None = None
+    correo: str | None = None
+    telefono: str | None = None
+    interes: int | None = None
+    comentarios: str | None = None
 
 class State(MessagesState):
     final_response: str
@@ -13,9 +20,8 @@ class State(MessagesState):
     tokensTituloEntrada: NotRequired[int]
     tokensTituloSalida: NotRequired[int]
     costoUSD: NotRequired[Annotated[float, add]]
-    # nombre: str | None
-    # correo: str | None
-    # telefono: str | None
+    lead: NotRequired[LeadUpdate]
+    session_id: NotRequired[str]
     # rag: list[str]
     # meeting: list[str]
     # rag_feedback: str
