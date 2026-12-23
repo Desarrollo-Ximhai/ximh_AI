@@ -283,6 +283,8 @@ async def _ejecutar_devai(request: Request, *, streaming: bool):
 
     client = conectarQdrant(QDRANT_URL, QDRANT_API_KEY)
 
+    print('REQUEST RECIBIDO')
+    print(request)
     
 
     #Primero, los datos del request. Todos con sus propios defaults
@@ -505,7 +507,7 @@ async def _ejecutar_request_de_prueba():
         }),
         "historial": "[]",
         "proyecto": "XIMHAISitio",
-        "query": "Hola!",
+        "query": "Hola! que servicios tienen?",
         "conLead": "true",
         "session_id": '1234567',
         "system_instructions": json.dumps({
