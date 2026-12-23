@@ -284,7 +284,17 @@ async def _ejecutar_devai(request: Request, *, streaming: bool):
     client = conectarQdrant(QDRANT_URL, QDRANT_API_KEY)
 
     print('REQUEST RECIBIDO')
-    print(request)
+    body = await request.body()
+
+    print({
+        "method": request.method,
+        "url": str(request.url),
+        "headers": dict(request.headers),
+        "query_params": dict(request.query_params),
+        "path_params": request.path_params,
+        "client": request.client.host if request.client else None,
+        "body": body.decode("utf-8", errors="replace"),
+    })
     
 
     #Primero, los datos del request. Todos con sus propios defaults
